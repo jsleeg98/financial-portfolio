@@ -1156,6 +1156,7 @@ function renderPerformance(p) {
   });
 
   const labels = monthEnds.map(m => m.month);
+  const scale = buildCompressedTimeScale(labels);
   const lastMy = myReturns[myReturns.length - 1] || 0;
   const lastSP = sp500Returns.length > 0 ? sp500Returns[sp500Returns.length - 1].returnPct : 0;
   const lastNQ = nasdaqReturns.length > 0 ? nasdaqReturns[nasdaqReturns.length - 1].returnPct : 0;
@@ -1228,19 +1229,21 @@ function renderPerformance(p) {
   charts.compare = new Chart(document.getElementById('chart-compare'), {
     type: 'line',
     data: {
-      labels,
       datasets: [
-        { label: '내 포트폴리오', data: myReturns, borderColor: '#58a6ff', tension: 0.3, pointRadius: 3 },
-        { label: 'S&P 500', data: sp500Returns.map(r => r.returnPct), borderColor: '#d29922', tension: 0.3, pointRadius: 3 },
-        { label: 'NASDAQ 100', data: nasdaqReturns.map(r => r.returnPct), borderColor: '#bc8cff', tension: 0.3, pointRadius: 3 },
-        ...(Object.keys(benchmarkKospi).length > 0 ? [{ label: 'KOSPI', data: kospiReturns.map(r => r.returnPct), borderColor: '#3fb950', tension: 0.3, pointRadius: 3 }] : [])
+        { label: '내 포트폴리오', data: scale.toXY(myReturns), borderColor: '#58a6ff', tension: 0.3, pointRadius: 3, spanGaps: true },
+        { label: 'S&P 500', data: scale.toXY(sp500Returns.map(r => r.returnPct)), borderColor: '#d29922', tension: 0.3, pointRadius: 3, spanGaps: true },
+        { label: 'NASDAQ 100', data: scale.toXY(nasdaqReturns.map(r => r.returnPct)), borderColor: '#bc8cff', tension: 0.3, pointRadius: 3, spanGaps: true },
+        ...(Object.keys(benchmarkKospi).length > 0 ? [{ label: 'KOSPI', data: scale.toXY(kospiReturns.map(r => r.returnPct)), borderColor: '#3fb950', tension: 0.3, pointRadius: 3, spanGaps: true }] : [])
       ]
     },
     options: {
       responsive: true, maintainAspectRatio: false,
-      plugins: { legend: { position: 'top' } },
+      plugins: {
+        legend: { position: 'top' },
+        tooltip: { callbacks: { title: scale.tooltipTitleCallback } }
+      },
       scales: { y: { ticks: { callback: v => v.toFixed(0) + '%', maxTicksLimit: 6 } },
-                x: { ticks: { maxRotation: 45, autoSkip: true, maxTicksLimit: 8 } } }
+                x: scale.axisConfig }
     }
   });
 
@@ -1249,18 +1252,20 @@ function renderPerformance(p) {
   charts.gap = new Chart(document.getElementById('chart-gap'), {
     type: 'bar',
     data: {
-      labels,
       datasets: [
-        { label: 'vs S&P500', data: labels.map((m, i) => +(myReturns[i] - sp500Returns[i].returnPct).toFixed(2)), backgroundColor: 'rgba(88,166,255,0.7)' },
-        { label: 'vs NASDAQ', data: labels.map((m, i) => +(myReturns[i] - nasdaqReturns[i].returnPct).toFixed(2)), backgroundColor: 'rgba(188,140,255,0.7)' },
-        ...(Object.keys(benchmarkKospi).length > 0 ? [{ label: 'vs KOSPI', data: labels.map((m, i) => +(myReturns[i] - kospiReturns[i].returnPct).toFixed(2)), backgroundColor: 'rgba(63,185,80,0.7)' }] : [])
+        { label: 'vs S&P500', data: scale.toXY(labels.map((m, i) => +(myReturns[i] - sp500Returns[i].returnPct).toFixed(2))), backgroundColor: 'rgba(88,166,255,0.7)', barThickness: 6, maxBarThickness: 10, categoryPercentage: 1, barPercentage: 1 },
+        { label: 'vs NASDAQ', data: scale.toXY(labels.map((m, i) => +(myReturns[i] - nasdaqReturns[i].returnPct).toFixed(2))), backgroundColor: 'rgba(188,140,255,0.7)', barThickness: 6, maxBarThickness: 10, categoryPercentage: 1, barPercentage: 1 },
+        ...(Object.keys(benchmarkKospi).length > 0 ? [{ label: 'vs KOSPI', data: scale.toXY(labels.map((m, i) => +(myReturns[i] - kospiReturns[i].returnPct).toFixed(2))), backgroundColor: 'rgba(63,185,80,0.7)', barThickness: 6, maxBarThickness: 10, categoryPercentage: 1, barPercentage: 1 }] : [])
       ]
     },
     options: {
       responsive: true, maintainAspectRatio: false,
-      plugins: { legend: { position: 'top' } },
+      plugins: {
+        legend: { position: 'top' },
+        tooltip: { callbacks: { title: scale.tooltipTitleCallback } }
+      },
       scales: { y: { ticks: { callback: v => v.toFixed(0) + '%p', maxTicksLimit: 6 } },
-                x: { ticks: { maxRotation: 45, autoSkip: true, maxTicksLimit: 8 } } }
+                x: scale.axisConfig }
     }
   });
 }
@@ -1296,6 +1301,7 @@ function setReturnCards(my, sp, nq, ks = 0) {
 
 function renderPerformanceMonthly(p) {
   const months = p.cumulativeReturn.map(c => c.month);
+  const scale = buildCompressedTimeScale(months);
   const myReturns = p.cumulativeReturn.map(c => c.returnPct);
   const lastMy = myReturns[myReturns.length - 1] || 0;
   setReturnCards(lastMy, 0, 0);
@@ -1323,16 +1329,18 @@ function renderPerformanceMonthly(p) {
   charts.compare = new Chart(document.getElementById('chart-compare'), {
     type: 'line',
     data: {
-      labels: months,
       datasets: [
-        { label: '내 포트폴리오', data: myReturns, borderColor: '#58a6ff', tension: 0.3 }
+        { label: '내 포트폴리오', data: scale.toXY(myReturns), borderColor: '#58a6ff', tension: 0.3, spanGaps: true }
       ]
     },
     options: {
       responsive: true, maintainAspectRatio: false,
-      plugins: { legend: { position: 'top' } },
+      plugins: {
+        legend: { position: 'top' },
+        tooltip: { callbacks: { title: scale.tooltipTitleCallback } }
+      },
       scales: { y: { ticks: { callback: v => v.toFixed(0) + '%', maxTicksLimit: 6 } },
-                x: { ticks: { maxRotation: 45, autoSkip: true, maxTicksLimit: 8 } } }
+                x: scale.axisConfig }
     }
   });
 
