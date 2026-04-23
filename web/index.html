@@ -268,7 +268,7 @@ tr:last-child td { border-bottom: none; }
 
 <div class="time-axis-control">
   <label for="time-axis-slider">시간축 스케일</label>
-  <input type="range" id="time-axis-slider" min="0.3" max="1.0" step="0.05" value="0.35">
+  <input type="range" id="time-axis-slider" min="0.2" max="1.0" step="0.05" value="0.35">
   <span id="time-axis-value">0.35</span>
   <span class="time-axis-hint">← 최근 확대 · 균등 →</span>
 </div>
@@ -413,11 +413,11 @@ let pieMode = 'ticker';
 let lastHoldings = [];
 const ACCOUNT_COLORS = ['#3fb950', '#d29922', '#f85149', '#bc8cff'];
 
-// 월별 시계열 축 압축 지수: 낮을수록 최근이 확대됨 (0.3 강한 확대 ~ 1.0 균등).
+// 월별 시계열 축 압축 지수: 낮을수록 최근이 확대됨 (0.2 강한 확대 ~ 1.0 균등).
 // 슬라이더로 조정, localStorage에 영속화.
 let timeCompressExponent = (() => {
   const v = parseFloat(localStorage.getItem('timeCompressExponent'));
-  return (v >= 0.3 && v <= 1.0) ? v : 0.35;
+  return (v >= 0.2 && v <= 1.0) ? v : 0.35;
 })();
 
 // ── CSV 파싱 ────────────────────────────────────────────────────
@@ -951,7 +951,7 @@ function destroyChart(key) {
 }
 
 // 월별 시계열용 fisheye x축: 최근 확대, 과거 압축.
-// months: "YYYY-MM" 정렬된 배열. exponent: 0.3(강한 최근 확대) ~ 1.0(균등).
+// months: "YYYY-MM" 정렬된 배열. exponent: 0.2(강한 최근 확대) ~ 1.0(균등).
 // 기본값은 전역 timeCompressExponent에서 읽어 슬라이더와 연동.
 function buildCompressedTimeScale(months, opts = {}) {
   const exponent = opts.exponent ?? timeCompressExponent;
