@@ -68,6 +68,23 @@ nav {
 }
 .tab-btn.active { color: var(--accent-blue); border-bottom-color: var(--accent-blue); }
 
+/* 시간축 스케일 슬라이더 */
+.time-axis-control {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 6px 16px; background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border);
+  font-size: 12px; color: var(--text-secondary);
+}
+.time-axis-control label { font-weight: 600; color: var(--text-primary); }
+.time-axis-control input[type="range"] {
+  flex: 1; max-width: 240px; accent-color: var(--accent-blue);
+}
+.time-axis-control #time-axis-value {
+  min-width: 36px; text-align: right;
+  font-variant-numeric: tabular-nums; color: var(--text-primary);
+}
+.time-axis-hint { font-size: 11px; opacity: 0.7; }
+
 /* Main */
 main { padding: 16px; max-width: 960px; margin: 0 auto; }
 section { display: none; }
@@ -249,6 +266,13 @@ tr:last-child td { border-bottom: none; }
   <button class="tab-btn" data-tab="history">거래내역</button>
 </nav>
 
+<div class="time-axis-control">
+  <label for="time-axis-slider">시간축 스케일</label>
+  <input type="range" id="time-axis-slider" min="0.3" max="1.0" step="0.05" value="0.35">
+  <span id="time-axis-value">0.35</span>
+  <span class="time-axis-hint">← 최근 확대 · 균등 →</span>
+</div>
+
 <main>
   <!-- Tab 1: 계좌현황 -->
   <section id="tab-overview" class="active">
@@ -388,6 +412,13 @@ let pieMode = 'ticker';
 // renderHoldingsPie에 전달할 최근 holdings (피 모드 전환 시 재렌더링용)
 let lastHoldings = [];
 const ACCOUNT_COLORS = ['#3fb950', '#d29922', '#f85149', '#bc8cff'];
+
+// 월별 시계열 축 압축 지수: 낮을수록 최근이 확대됨 (0.3 강한 확대 ~ 1.0 균등).
+// 슬라이더로 조정, localStorage에 영속화.
+let timeCompressExponent = (() => {
+  const v = parseFloat(localStorage.getItem('timeCompressExponent'));
+  return (v >= 0.3 && v <= 1.0) ? v : 0.35;
+})();
 
 // ── CSV 파싱 ────────────────────────────────────────────────────
 function parseCSV(text) {
@@ -920,10 +951,12 @@ function destroyChart(key) {
 }
 
 // 월별 시계열용 fisheye x축: 최근 확대, 과거 압축.
-// months: "YYYY-MM" 정렬된 배열. compress: Math.sqrt(기본) 또는 Math.log1p.
+// months: "YYYY-MM" 정렬된 배열. exponent: 0.3(강한 최근 확대) ~ 1.0(균등).
+// 기본값은 전역 timeCompressExponent에서 읽어 슬라이더와 연동.
 function buildCompressedTimeScale(months, opts = {}) {
-  const compress = opts.compress || Math.sqrt;
+  const exponent = opts.exponent ?? timeCompressExponent;
   const N = months.length;
+  const compress = (m) => (m <= 0) ? 0 : Math.pow(m, exponent);
 
   // x=0 이 최신, 음수로 갈수록 과거.
   const xs = months.map((_, i) => -compress((N - 1) - i));
@@ -933,8 +966,30 @@ function buildCompressedTimeScale(months, opts = {}) {
   const toXYFromMap = (valueByMonth) =>
     months.map((m, i) => ({ x: xs[i], y: valueByMonth[m] ?? null }));
 
-  const anchors = pickAnchorMonths(months);
-  const tickValues = anchors.map(m => xByMonth[m]);
+  // 앵커 후보를 x 좌표 기준으로 dedup (라벨 겹침 방지). 최신/최초는 보존.
+  const allAnchors = pickAnchorMonths(months);
+  const anchors = [];
+  const tickValues = [];
+  const axisRange = Math.abs((xs[0] ?? 0) - (xs[xs.length - 1] ?? 0)) || 1;
+  const minGap = axisRange * 0.035;
+  allAnchors.forEach((m, i) => {
+    const x = xByMonth[m];
+    if (i === 0 || i === allAnchors.length - 1 ||
+        tickValues.length === 0 ||
+        Math.abs(x - tickValues[tickValues.length - 1]) >= minGap) {
+      anchors.push(m);
+      tickValues.push(x);
+    }
+  });
+  while (tickValues.length >= 3 &&
+         Math.abs(tickValues[tickValues.length - 1] - tickValues[tickValues.length - 2]) < minGap) {
+    tickValues.splice(tickValues.length - 2, 1);
+    anchors.splice(anchors.length - 2, 1);
+  }
+  while (tickValues.length >= 3 && Math.abs(tickValues[0] - tickValues[1]) < minGap) {
+    tickValues.splice(1, 1);
+    anchors.splice(1, 1);
+  }
 
   const pad = N <= 1 ? 0.5 : Math.max(0.15, (Math.abs(xs[0]) || 1) * 0.02);
   const axisConfig = {
@@ -1592,6 +1647,23 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // 시세 버튼
   document.getElementById('btn-price').addEventListener('click', () => updatePrices());
+
+  // 시간축 스케일 슬라이더
+  const timeAxisSlider = document.getElementById('time-axis-slider');
+  const timeAxisValueEl = document.getElementById('time-axis-value');
+  timeAxisSlider.value = timeCompressExponent;
+  timeAxisValueEl.textContent = timeCompressExponent.toFixed(2);
+  timeAxisSlider.addEventListener('input', () => {
+    timeAxisValueEl.textContent = parseFloat(timeAxisSlider.value).toFixed(2);
+  });
+  timeAxisSlider.addEventListener('change', () => {
+    timeCompressExponent = parseFloat(timeAxisSlider.value);
+    localStorage.setItem('timeCompressExponent', String(timeCompressExponent));
+    if (rawTransactions.length > 0) {
+      const portfolio = computePortfolio(rawTransactions, currentPrices, currentFX, benchmarkFX, priceHistory);
+      renderAll(portfolio);
+    }
+  });
 
   async function updatePrices() {
     const btnEl = document.getElementById('btn-price');
