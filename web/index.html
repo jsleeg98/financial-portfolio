@@ -327,6 +327,7 @@ tr:last-child td { border-bottom: none; }
     </div>
     <div class="chart-box"><h3>기간별 수익률 비교</h3><div class="chart-wrap"><canvas id="chart-period-bar"></canvas></div></div>
     <div class="chart-box"><h3>누적수익률 추이</h3><div class="chart-wrap"><canvas id="chart-compare"></canvas></div></div>
+    <div class="chart-box"><h3>최근 1년 누적수익률 추이</h3><div class="chart-wrap"><canvas id="chart-compare-1y"></canvas></div></div>
     <div class="chart-box"><h3>수익률 GAP (vs 지수)</h3><div class="chart-wrap"><canvas id="chart-gap"></canvas></div></div>
   </section>
 
@@ -1299,6 +1300,50 @@ function renderPerformance(p) {
       },
       scales: { y: { ticks: { callback: v => v.toFixed(0) + '%', maxTicksLimit: 6 } },
                 x: scale.axisConfig }
+    }
+  });
+
+  // Chart 3-1: 최근 1년 누적수익률 (1년 전 또는 firstTxDate 기준 0%로 재정규화)
+  const d1yDate = new Date(today); d1yDate.setFullYear(d1yDate.getFullYear() - 1);
+  const d1yStr = d1yDate.toISOString().slice(0, 10);
+  const anchorStr = d1yStr < p.firstTxDate ? p.firstTxDate : d1yStr;
+  const anchorMonth = anchorStr.slice(0, 7);
+  const monthEnds1Y = monthEnds.filter(me => me.month >= anchorMonth);
+
+  const anchorPortfolioTWR = getSnapshotAt(anchorStr)?.twr ?? 0;
+  const anchorSpTWR     = computeCashFlowBenchmarkTWR(p.dailySnapshots, benchmarkSP500,  [anchorStr])[0]?.returnPct ?? 0;
+  const anchorNqTWR     = computeCashFlowBenchmarkTWR(p.dailySnapshots, benchmarkNasdaq, [anchorStr])[0]?.returnPct ?? 0;
+  const anchorKsTWR     = computeCashFlowBenchmarkTWR(p.dailySnapshots, benchmarkKospi,  [anchorStr])[0]?.returnPct ?? 0;
+  const rebase = (twr, base) => ((1 + twr / 100) / (1 + base / 100) - 1) * 100;
+
+  const dates1Y = monthEnds1Y.map(m => m.date);
+  const myReturns1Y   = monthEnds1Y.map(me => rebase(getSnapshotAt(me.date)?.twr ?? 0, anchorPortfolioTWR));
+  const sp500Returns1Y  = computeCashFlowBenchmarkTWR(p.dailySnapshots, benchmarkSP500,  dates1Y).map(r => rebase(r.returnPct, anchorSpTWR));
+  const nasdaqReturns1Y = computeCashFlowBenchmarkTWR(p.dailySnapshots, benchmarkNasdaq, dates1Y).map(r => rebase(r.returnPct, anchorNqTWR));
+  const kospiReturns1Y  = computeCashFlowBenchmarkTWR(p.dailySnapshots, benchmarkKospi,  dates1Y).map(r => rebase(r.returnPct, anchorKsTWR));
+
+  const labels1Y = monthEnds1Y.map(m => m.month);
+  const scale1Y = buildCompressedTimeScale(labels1Y, { exponent: 1.0 });
+
+  destroyChart('compare-1y');
+  charts['compare-1y'] = new Chart(document.getElementById('chart-compare-1y'), {
+    type: 'line',
+    data: {
+      datasets: [
+        { label: '내 포트폴리오', data: scale1Y.toXY(myReturns1Y),   borderColor: '#58a6ff', tension: 0.3, pointRadius: 3, spanGaps: true },
+        { label: 'S&P 500',       data: scale1Y.toXY(sp500Returns1Y), borderColor: '#d29922', tension: 0.3, pointRadius: 3, spanGaps: true },
+        { label: 'NASDAQ 100',    data: scale1Y.toXY(nasdaqReturns1Y),borderColor: '#bc8cff', tension: 0.3, pointRadius: 3, spanGaps: true },
+        ...(Object.keys(benchmarkKospi).length > 0 ? [{ label: 'KOSPI', data: scale1Y.toXY(kospiReturns1Y), borderColor: '#3fb950', tension: 0.3, pointRadius: 3, spanGaps: true }] : [])
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { position: 'top' },
+        tooltip: { callbacks: { title: scale1Y.tooltipTitleCallback } }
+      },
+      scales: { y: { ticks: { callback: v => v.toFixed(0) + '%', maxTicksLimit: 6 } },
+                x: scale1Y.axisConfig }
     }
   });
 
