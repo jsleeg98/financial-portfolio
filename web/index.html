@@ -1322,28 +1322,25 @@ function renderPerformance(p) {
   const nasdaqReturns1Y = computeCashFlowBenchmarkTWR(p.dailySnapshots, benchmarkNasdaq, dates1Y).map(r => rebase(r.returnPct, anchorNqTWR));
   const kospiReturns1Y  = computeCashFlowBenchmarkTWR(p.dailySnapshots, benchmarkKospi,  dates1Y).map(r => rebase(r.returnPct, anchorKsTWR));
 
-  const labels1Y = monthEnds1Y.map(m => m.month);
-  const scale1Y = buildCompressedTimeScale(labels1Y, { exponent: 1.0 });
+  // 시간축 압축(fisheye) 미적용 — 1년 구간은 기본 카테고리 축으로 균등 표시
+  const labels1Y = monthEnds1Y.map(m => fmtMonthShort(m.month));
 
   destroyChart('compare-1y');
   charts['compare-1y'] = new Chart(document.getElementById('chart-compare-1y'), {
     type: 'line',
     data: {
+      labels: labels1Y,
       datasets: [
-        { label: '내 포트폴리오', data: scale1Y.toXY(myReturns1Y),   borderColor: '#58a6ff', tension: 0.3, pointRadius: 3, spanGaps: true },
-        { label: 'S&P 500',       data: scale1Y.toXY(sp500Returns1Y), borderColor: '#d29922', tension: 0.3, pointRadius: 3, spanGaps: true },
-        { label: 'NASDAQ 100',    data: scale1Y.toXY(nasdaqReturns1Y),borderColor: '#bc8cff', tension: 0.3, pointRadius: 3, spanGaps: true },
-        ...(Object.keys(benchmarkKospi).length > 0 ? [{ label: 'KOSPI', data: scale1Y.toXY(kospiReturns1Y), borderColor: '#3fb950', tension: 0.3, pointRadius: 3, spanGaps: true }] : [])
+        { label: '내 포트폴리오', data: myReturns1Y,    borderColor: '#58a6ff', tension: 0.3, pointRadius: 3, spanGaps: true },
+        { label: 'S&P 500',       data: sp500Returns1Y,  borderColor: '#d29922', tension: 0.3, pointRadius: 3, spanGaps: true },
+        { label: 'NASDAQ 100',    data: nasdaqReturns1Y, borderColor: '#bc8cff', tension: 0.3, pointRadius: 3, spanGaps: true },
+        ...(Object.keys(benchmarkKospi).length > 0 ? [{ label: 'KOSPI', data: kospiReturns1Y, borderColor: '#3fb950', tension: 0.3, pointRadius: 3, spanGaps: true }] : [])
       ]
     },
     options: {
       responsive: true, maintainAspectRatio: false,
-      plugins: {
-        legend: { position: 'top' },
-        tooltip: { callbacks: { title: scale1Y.tooltipTitleCallback } }
-      },
-      scales: { y: { ticks: { callback: v => v.toFixed(0) + '%', maxTicksLimit: 6 } },
-                x: scale1Y.axisConfig }
+      plugins: { legend: { position: 'top' } },
+      scales: { y: { ticks: { callback: v => v.toFixed(0) + '%', maxTicksLimit: 6 } } }
     }
   });
 
