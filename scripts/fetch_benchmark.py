@@ -16,7 +16,7 @@ from pathlib import Path
 import pandas as pd
 import yfinance as yf
 
-OUTPUT_DIR = Path(__file__).resolve().parent.parent / "output"
+OUTPUT_DIR = Path(__file__).resolve().parent.parent / "web" / "data"
 
 BENCHMARKS = {
     "sp500": {"symbol": "^GSPC", "file": "sp500_daily.csv"},

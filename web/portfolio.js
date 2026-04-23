@@ -386,6 +386,29 @@ function computePortfolio(txns, prices, fx, dailyFX = {}, historicalPrices = {})
     };
   });
 
+  // 현재 시세로 twrPriceMap 갱신 후 "오늘" 스냅샷 추가
+  // — 거래가 없어도 최신 시세 기준으로 TWR이 갱신되도록 한다.
+  const lastTxDate = sortedDates[sortedDates.length - 1];
+  const todayDate = new Date().toISOString().slice(0, 10);
+  if (lastTxDate) {
+    Object.keys(twrHoldings).forEach(ticker => {
+      const cp = prices[ticker];
+      if (cp != null && cp > 0) twrPriceMap[ticker] = cp;
+    });
+    const snapDate = todayDate > lastTxDate ? todayDate : lastTxDate;
+    const valueToday = calcPortfolioValue();
+    const snapTwrToday = twrPrevValue > 0
+      ? (runningTwr * (valueToday / twrPrevValue) - 1) * 100
+      : 0;
+    dailySnapshots[snapDate] = {
+      holdings: JSON.parse(JSON.stringify(twrHoldings)),
+      cashUSD: twrCashUSD, cashKRW: twrCashKRW,
+      portfolioValue: valueToday,
+      twr: snapTwrToday,
+      externalFlow: dailySnapshots[snapDate]?.externalFlow || 0
+    };
+  }
+
   // 마지막 구간 종료
   const finalValue = calcPortfolioValue();
   if (twrPrevValue > 0) {
